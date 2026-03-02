@@ -7,6 +7,7 @@ import {
   Pressable,
   ActivityIndicator,
   Platform,
+  Linking,
 } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,7 +17,6 @@ import Animated, {
   useAnimatedStyle,
   withRepeat,
   withTiming,
-  withSequence,
   withDelay,
   Easing,
   FadeIn,
@@ -40,13 +40,22 @@ function DeviceItem({
   isConnecting: boolean;
 }) {
   return (
-    <Animated.View entering={FadeInDown.delay(index * 80).springify()}>
+    <Animated.View entering={FadeInDown.delay(index * 70).springify()}>
       <Pressable
-        style={({ pressed }) => [styles.deviceCard, pressed && styles.deviceCardPressed]}
+        style={({ pressed }) => [
+          styles.deviceCard,
+          pressed && styles.deviceCardPressed,
+          isConnecting && styles.deviceCardDisabled,
+        ]}
         onPress={() => onConnect(device)}
         disabled={isConnecting}
       >
-        <View style={styles.deviceIcon}>
+        <View
+          style={[
+            styles.deviceIcon,
+            device.bonded && { backgroundColor: COLORS.green + "18", borderColor: COLORS.green + "44" },
+          ]}
+        >
           <MaterialCommunityIcons
             name={device.bonded ? "bluetooth-connect" : "bluetooth"}
             size={22}
@@ -77,19 +86,11 @@ function PulseRing({ delay = 0 }: { delay?: number }) {
   useEffect(() => {
     scale.value = withDelay(
       delay,
-      withRepeat(
-        withTiming(2.2, { duration: 1800, easing: Easing.out(Easing.quad) }),
-        -1,
-        false
-      )
+      withRepeat(withTiming(2.4, { duration: 2000, easing: Easing.out(Easing.quad) }), -1, false)
     );
     opacity.value = withDelay(
       delay,
-      withRepeat(
-        withTiming(0, { duration: 1800, easing: Easing.out(Easing.quad) }),
-        -1,
-        false
-      )
+      withRepeat(withTiming(0, { duration: 2000, easing: Easing.out(Easing.quad) }), -1, false)
     );
   }, []);
 
@@ -101,14 +102,7 @@ function PulseRing({ delay = 0 }: { delay?: number }) {
   return (
     <Animated.View
       style={[
-        {
-          position: "absolute",
-          width: 70,
-          height: 70,
-          borderRadius: 35,
-          borderWidth: 1.5,
-          borderColor: COLORS.cyan,
-        },
+        { position: "absolute", width: 72, height: 72, borderRadius: 36, borderWidth: 1.5, borderColor: COLORS.cyan },
         animStyle,
       ]}
     />
@@ -117,7 +111,7 @@ function PulseRing({ delay = 0 }: { delay?: number }) {
 
 export default function BluetoothScreen() {
   const insets = useSafeAreaInsets();
-  const { devices, isScanning, isConnecting, connectedDevice, startScan, connect, isSimulated } =
+  const { devices, isScanning, isConnecting, startScan, connect, isSimulated, permissionGranted } =
     useBluetooth();
 
   const connectingRef = useRef(false);
@@ -150,11 +144,12 @@ export default function BluetoothScreen() {
         end={{ x: 1, y: 1 }}
       />
 
-      <Animated.View entering={FadeIn.duration(600)} style={styles.header}>
+      {/* Header */}
+      <Animated.View entering={FadeIn.duration(700)} style={styles.header}>
         <View style={styles.logoWrapper}>
           <PulseRing delay={0} />
-          <PulseRing delay={600} />
-          <PulseRing delay={1200} />
+          <PulseRing delay={700} />
+          <PulseRing delay={1400} />
           <LinearGradient
             colors={[COLORS.blueDark, "#0A1A3E"]}
             style={styles.logoCircle}
@@ -164,20 +159,69 @@ export default function BluetoothScreen() {
         </View>
         <Text style={styles.appName}>RoboClean 2.0</Text>
         <Text style={styles.appTagline}>Intelligent Robotic Control</Text>
+      </Animated.View>
 
-        {isSimulated && (
-          <View style={styles.simulationBanner}>
-            <Ionicons name="information-circle" size={14} color={COLORS.amber} />
-            <Text style={styles.simulationText}>
-              Preview Mode — Build APK for real Bluetooth
+      {/* Info banners */}
+      <Animated.View entering={FadeInDown.delay(200)} style={styles.bannerRow}>
+        {isSimulated ? (
+          /* EAS Build required banner */
+          <View style={styles.infoCard}>
+            <View style={styles.infoHeader}>
+              <MaterialCommunityIcons name="information-outline" size={18} color={COLORS.amber} />
+              <Text style={styles.infoTitle}>Preview Mode — Expo Go</Text>
+            </View>
+            <Text style={styles.infoBody}>
+              Real Bluetooth Classic (RFCOMM) requires a standalone APK. Tap below to build.
+            </Text>
+            <View style={styles.infoSteps}>
+              <Text style={styles.infoStep}>1. Install EAS CLI:  npm install -g eas-cli</Text>
+              <Text style={styles.infoStep}>2. Login:  eas login</Text>
+              <Text style={styles.infoStep}>3. Build APK:  eas build --platform android --profile preview</Text>
+              <Text style={styles.infoStep}>4. Install APK on your Android device</Text>
+            </View>
+            <Text style={styles.infoSub}>Simulated devices shown below for UI testing.</Text>
+          </View>
+        ) : !permissionGranted ? (
+          /* Permission denied banner */
+          <View style={[styles.infoCard, { borderColor: COLORS.redDim }]}>
+            <View style={styles.infoHeader}>
+              <MaterialCommunityIcons name="bluetooth-off" size={18} color={COLORS.red} />
+              <Text style={[styles.infoTitle, { color: COLORS.red }]}>Bluetooth Permission Denied</Text>
+            </View>
+            <Text style={styles.infoBody}>
+              Bluetooth and Location permissions are required to scan for devices.
+              Please grant them in Settings.
+            </Text>
+            <Pressable
+              style={styles.settingsBtn}
+              onPress={() => Linking.openSettings()}
+            >
+              <Ionicons name="settings-outline" size={14} color={COLORS.cyan} />
+              <Text style={styles.settingsBtnText}>Open Settings</Text>
+            </Pressable>
+          </View>
+        ) : (
+          /* Real BT — ready */
+          <View style={[styles.infoCard, { borderColor: COLORS.green + "44", backgroundColor: "#001A0D" }]}>
+            <View style={styles.infoHeader}>
+              <MaterialCommunityIcons name="bluetooth" size={18} color={COLORS.green} />
+              <Text style={[styles.infoTitle, { color: COLORS.green }]}>
+                Bluetooth Ready
+              </Text>
+            </View>
+            <Text style={styles.infoBody}>
+              Select your RoboClean device below to connect.
             </Text>
           </View>
         )}
       </Animated.View>
 
-      <Animated.View entering={FadeInDown.delay(300).duration(400)} style={styles.section}>
+      {/* Device List */}
+      <Animated.View entering={FadeInDown.delay(350)} style={styles.section}>
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Available Devices</Text>
+          <Text style={styles.sectionTitle}>
+            {isSimulated ? "Simulated Devices" : "Nearby Devices"}
+          </Text>
           <Pressable
             style={({ pressed }) => [styles.scanBtn, pressed && { opacity: 0.7 }]}
             onPress={() => {
@@ -218,14 +262,10 @@ export default function BluetoothScreen() {
           ListEmptyComponent={
             !isScanning ? (
               <View style={styles.emptyState}>
-                <MaterialCommunityIcons
-                  name="bluetooth-off"
-                  size={48}
-                  color={COLORS.textMuted}
-                />
+                <MaterialCommunityIcons name="bluetooth-off" size={48} color={COLORS.textMuted} />
                 <Text style={styles.emptyText}>No devices found</Text>
                 <Text style={styles.emptySubText}>
-                  Make sure your robot is powered on and in range
+                  Ensure your robot is powered on, in pairing mode, and within range
                 </Text>
               </View>
             ) : null
@@ -236,10 +276,11 @@ export default function BluetoothScreen() {
         />
       </Animated.View>
 
+      {/* Connecting overlay */}
       {isConnecting && (
         <View style={styles.connectingOverlay}>
           <ActivityIndicator size="large" color={COLORS.cyan} />
-          <Text style={styles.connectingText}>Connecting...</Text>
+          <Text style={styles.connectingText}>Connecting via RFCOMM...</Text>
         </View>
       )}
     </View>
@@ -247,14 +288,11 @@ export default function BluetoothScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
+  container: { flex: 1, backgroundColor: COLORS.background },
   header: {
     alignItems: "center",
-    paddingTop: 24,
-    paddingBottom: 32,
+    paddingTop: 20,
+    paddingBottom: 16,
     paddingHorizontal: 24,
   },
   logoWrapper: {
@@ -262,12 +300,12 @@ const styles = StyleSheet.create({
     height: 80,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 20,
+    marginBottom: 16,
   },
   logoCircle: {
-    width: 70,
-    height: 70,
-    borderRadius: 35,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
@@ -280,45 +318,93 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
   },
   appTagline: {
-    fontSize: 13,
+    fontSize: 12,
     fontFamily: "Exo2_400Regular",
     color: COLORS.cyan,
-    letterSpacing: 2,
+    letterSpacing: 2.5,
     marginTop: 4,
     textTransform: "uppercase",
   },
-  simulationBanner: {
+  bannerRow: {
+    paddingHorizontal: 16,
+    marginBottom: 8,
+  },
+  infoCard: {
+    backgroundColor: "#1A1400",
+    borderWidth: 1,
+    borderColor: COLORS.amberDim,
+    borderRadius: 14,
+    padding: 14,
+    gap: 8,
+  },
+  infoHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  infoTitle: {
+    fontSize: 14,
+    fontFamily: "Exo2_700Bold",
+    color: COLORS.amber,
+    letterSpacing: 0.3,
+  },
+  infoBody: {
+    fontSize: 12,
+    fontFamily: "Exo2_400Regular",
+    color: COLORS.textSecondary,
+    lineHeight: 18,
+  },
+  infoSteps: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 8,
+    padding: 10,
+    gap: 4,
+  },
+  infoStep: {
+    fontSize: 11,
+    fontFamily: "Exo2_400Regular",
+    color: COLORS.cyan,
+    letterSpacing: 0.2,
+  },
+  infoSub: {
+    fontSize: 11,
+    fontFamily: "Exo2_400Regular",
+    color: COLORS.textMuted,
+    fontStyle: "italic",
+  },
+  settingsBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#2A1F00",
+    backgroundColor: COLORS.cyanGlow,
     borderWidth: 1,
-    borderColor: COLORS.amberDim,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    borderColor: COLORS.borderAccent,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 20,
-    marginTop: 16,
+    alignSelf: "flex-start",
+    marginTop: 4,
   },
-  simulationText: {
-    fontSize: 12,
-    fontFamily: "Exo2_400Regular",
-    color: COLORS.amber,
+  settingsBtnText: {
+    fontSize: 13,
+    fontFamily: "Exo2_600SemiBold",
+    color: COLORS.cyan,
   },
   section: {
     flex: 1,
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
   },
   sectionHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 12,
+    marginBottom: 10,
   },
   sectionTitle: {
-    fontSize: 16,
+    fontSize: 13,
     fontFamily: "Exo2_600SemiBold",
     color: COLORS.textSecondary,
-    letterSpacing: 1,
+    letterSpacing: 1.5,
     textTransform: "uppercase",
   },
   scanBtn: {
@@ -333,14 +419,11 @@ const styles = StyleSheet.create({
     borderColor: COLORS.borderAccent,
   },
   scanBtnText: {
-    fontSize: 13,
+    fontSize: 12,
     fontFamily: "Exo2_600SemiBold",
     color: COLORS.cyan,
   },
-  listContent: {
-    gap: 10,
-    paddingBottom: 20,
-  },
+  listContent: { gap: 8, paddingBottom: 20 },
   deviceCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -355,6 +438,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surfaceElevated,
     borderColor: COLORS.cyanDim,
   },
+  deviceCardDisabled: { opacity: 0.5 },
   deviceIcon: {
     width: 44,
     height: 44,
@@ -365,25 +449,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  deviceInfo: {
-    flex: 1,
-  },
+  deviceInfo: { flex: 1 },
   deviceName: {
     fontSize: 15,
     fontFamily: "Exo2_600SemiBold",
     color: COLORS.textPrimary,
   },
   deviceAddress: {
-    fontSize: 12,
+    fontSize: 11,
     fontFamily: "Exo2_400Regular",
     color: COLORS.textMuted,
     marginTop: 2,
+    letterSpacing: 0.5,
   },
-  deviceStatus: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
+  deviceStatus: { flexDirection: "row", alignItems: "center", gap: 8 },
   pairedBadge: {
     backgroundColor: "#003322",
     borderWidth: 1,
@@ -398,21 +477,13 @@ const styles = StyleSheet.create({
     color: COLORS.green,
     letterSpacing: 0.5,
   },
-  scanningState: {
-    alignItems: "center",
-    paddingVertical: 40,
-    gap: 16,
-  },
+  scanningState: { alignItems: "center", paddingVertical: 32, gap: 14 },
   scanningText: {
-    fontSize: 14,
+    fontSize: 13,
     fontFamily: "Exo2_400Regular",
     color: COLORS.textSecondary,
   },
-  emptyState: {
-    alignItems: "center",
-    paddingVertical: 60,
-    gap: 12,
-  },
+  emptyState: { alignItems: "center", paddingVertical: 50, gap: 10 },
   emptyText: {
     fontSize: 18,
     fontFamily: "Exo2_600SemiBold",
@@ -424,17 +495,19 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     textAlign: "center",
     paddingHorizontal: 20,
+    lineHeight: 20,
   },
   connectingOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(11,15,26,0.85)",
+    backgroundColor: "rgba(11,15,26,0.88)",
     alignItems: "center",
     justifyContent: "center",
     gap: 16,
   },
   connectingText: {
-    fontSize: 18,
+    fontSize: 17,
     fontFamily: "Exo2_600SemiBold",
     color: COLORS.cyan,
+    letterSpacing: 0.5,
   },
 });

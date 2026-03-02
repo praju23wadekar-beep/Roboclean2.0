@@ -7,10 +7,10 @@ import React, {
   useMemo,
   ReactNode,
 } from "react";
+import { Platform, PermissionsAndroid } from "react-native";
 import {
   bluetoothService,
   BluetoothDevice,
-  ROBOT_COMMANDS,
 } from "@/lib/bluetooth-service";
 
 interface BluetoothContextValue {
@@ -18,6 +18,7 @@ interface BluetoothContextValue {
   isEnabled: boolean;
   isScanning: boolean;
   isConnecting: boolean;
+  permissionGranted: boolean;
   connectedDevice: BluetoothDevice | null;
   devices: BluetoothDevice[];
   startScan: () => Promise<void>;
@@ -29,19 +30,68 @@ interface BluetoothContextValue {
 
 const BluetoothContext = createContext<BluetoothContextValue | null>(null);
 
+/**
+ * Request all runtime Bluetooth + Location permissions for Android.
+ * Android < 12: requires ACCESS_FINE_LOCATION for BT scanning.
+ * Android 12+:  requires BLUETOOTH_SCAN, BLUETOOTH_CONNECT.
+ */
+async function requestAndroidBluetoothPermissions(): Promise<boolean> {
+  if (Platform.OS !== "android") return true;
+
+  try {
+    const apiLevel = Platform.Version as number;
+
+    if (apiLevel >= 31) {
+      // Android 12+
+      const result = await PermissionsAndroid.requestMultiple([
+        PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,
+        PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT,
+        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+      ]);
+      return (
+        result[PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN] === PermissionsAndroid.RESULTS.GRANTED &&
+        result[PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT] === PermissionsAndroid.RESULTS.GRANTED
+      );
+    } else {
+      // Android < 12
+      const result = await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+        {
+          title: "Location Permission",
+          message: "Bluetooth scanning requires location access on Android.",
+          buttonPositive: "Allow",
+        }
+      );
+      return result === PermissionsAndroid.RESULTS.GRANTED;
+    }
+  } catch (e) {
+    console.error("[BT] Permission request error:", e);
+    return false;
+  }
+}
+
 export function BluetoothProvider({ children }: { children: ReactNode }) {
   const [isEnabled, setIsEnabled] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
+  const [permissionGranted, setPermissionGranted] = useState(false);
   const [connectedDevice, setConnectedDevice] = useState<BluetoothDevice | null>(null);
   const [devices, setDevices] = useState<BluetoothDevice[]>([]);
 
   useEffect(() => {
     const init = async () => {
-      const granted = await bluetoothService.requestPermission();
-      if (granted) {
+      // 1. Request Android runtime permissions
+      const androidGranted = await requestAndroidBluetoothPermissions();
+      setPermissionGranted(androidGranted);
+
+      // 2. Ask the BT service to enable / confirm Bluetooth
+      const btGranted = await bluetoothService.requestPermission();
+
+      if (androidGranted && btGranted) {
         const enabled = await bluetoothService.isEnabled();
         setIsEnabled(enabled);
+
+        // 3. Load already-bonded (paired) devices immediately
         const bonded = await bluetoothService.getBondedDevices();
         setDevices(bonded);
       }
@@ -76,9 +126,7 @@ export function BluetoothProvider({ children }: { children: ReactNode }) {
     setIsConnecting(true);
     try {
       const ok = await bluetoothService.connect(device);
-      if (ok) {
-        setConnectedDevice(device);
-      }
+      if (ok) setConnectedDevice(device);
       return ok;
     } finally {
       setIsConnecting(false);
@@ -100,6 +148,7 @@ export function BluetoothProvider({ children }: { children: ReactNode }) {
       isEnabled,
       isScanning,
       isConnecting,
+      permissionGranted,
       connectedDevice,
       devices,
       startScan,
@@ -112,6 +161,7 @@ export function BluetoothProvider({ children }: { children: ReactNode }) {
       isEnabled,
       isScanning,
       isConnecting,
+      permissionGranted,
       connectedDevice,
       devices,
       startScan,
