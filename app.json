@@ -1,26 +1,39 @@
 {
   "expo": {
-    "name": "My App",
-    "slug": "my-app",
+    "name": "RoboClean 2.0",
+    "slug": "roboclean-2",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "myapp",
-    "userInterfaceStyle": "automatic",
+    "scheme": "roboclean",
+    "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "splash": {
       "image": "./assets/images/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#0B0F1A"
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.myapp"
+      "bundleIdentifier": "com.roboclean2",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Microphone is required for voice commands to control your robot.",
+        "NSSpeechRecognitionUsageDescription": "Speech recognition is used to process voice commands for robot control.",
+        "NSBluetoothAlwaysUsageDescription": "Bluetooth is required to connect and control your RoboClean robot.",
+        "NSBluetoothPeripheralUsageDescription": "Bluetooth is required to connect and control your RoboClean robot."
+      }
     },
     "android": {
-      "package": "com.myapp",
+      "package": "com.roboclean2",
+      "permissions": [
+        "BLUETOOTH",
+        "BLUETOOTH_ADMIN",
+        "BLUETOOTH_CONNECT",
+        "BLUETOOTH_SCAN",
+        "RECORD_AUDIO"
+      ],
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0B0F1A",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -37,7 +50,8 @@
         }
       ],
       "expo-font",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-screen-orientation"
     ],
     "experiments": {
       "typedRoutes": true,
